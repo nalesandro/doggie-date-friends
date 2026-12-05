@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Muttville meetups: staff view</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Epilogue:wght@400;500;600;800;900&display=swap" rel="stylesheet">
+<style>
+:root{--teal:#1AA7C8;--teal-d:#12809a;--orange:#F66C16;--sun:#FFDA34;--sea:#89CBCB;--mist:#EDF2F2;--ink:#111518;--muted:#6F7A80;--line:#d1dede;--r:14px;--rb:6px}
+*{box-sizing:border-box}
+body{margin:0;background:var(--mist);color:var(--ink);font:15px/1.45 Epilogue,"Helvetica Neue",Arial,sans-serif}
+h1,h2,h3{margin:0;font-weight:800;line-height:1.1}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer}
+a{color:var(--teal-d)}
+.wrap{max-width:1000px;margin:0 auto;padding:16px 16px 60px}
+header{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:14px}
+header h1{font-size:24px;flex:1}
+header small{display:block;font-size:13px;font-weight:600;color:var(--muted)}
+.btn{border:0;border-radius:var(--rb);padding:9px 14px;font-weight:800;background:var(--orange);color:#fff;min-height:40px}
+.btn.ghost{background:#fff;color:var(--ink);box-shadow:inset 0 0 0 2px var(--line)}
+.btn.sm{padding:5px 10px;min-height:32px;font-size:13px}
+.btn.warn{background:#a0461a}
+.demo{background:var(--sun);border-radius:var(--rb);padding:9px 12px;font-weight:700;margin-bottom:14px;font-size:14px}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:16px}
+.tile{background:#fff;border-radius:var(--r);padding:12px 14px}
+.tile b{display:block;font-size:26px;font-weight:900}
+.tile span{font-size:13px;color:var(--muted);font-weight:700}
+.card{background:#fff;border-radius:var(--r);padding:14px 16px;margin-bottom:14px}
+.card h2{font-size:19px;margin-bottom:10px}
+.tabs{display:flex;gap:6px;margin-bottom:12px;flex-wrap:wrap}
+.tabs button{border:0;border-radius:var(--rb);padding:8px 14px;font-weight:800;background:#fff}
+.tabs button[aria-selected=true]{background:var(--ink);color:#fff}
+.day{margin-bottom:16px}
+.day h3{font-size:16px;margin:0 0 8px;color:var(--muted)}
+.mt{display:grid;grid-template-columns:110px 1fr auto;gap:12px;align-items:center;border-top:1px solid var(--mist);padding:10px 0}
+.mt:first-of-type{border-top:0}
+.mt .t{font-weight:900}
+.mt .who{font-weight:800}
+.mt .meta{font-size:13px;color:var(--muted)}
+.dogs{display:flex;gap:6px;margin-top:4px;flex-wrap:wrap}
+.dog{display:inline-flex;align-items:center;gap:6px;background:var(--mist);border-radius:999px;padding:2px 10px 2px 2px;font-size:13px;font-weight:700}
+.dog img{width:26px;height:26px;border-radius:50%;object-fit:cover}
+.st{display:inline-block;border-radius:var(--rb);padding:2px 8px;font-size:12px;font-weight:800;background:var(--mist)}
+.st.booked{background:#dff3f8;color:var(--teal-d)}.st.awaiting{background:#fff4d1}.st.vetoed,.st.cancelled,.st.declined{background:#f6e2d9;color:#a0461a}
+.veto{display:flex;gap:6px;margin-top:6px}
+.veto input{flex:1;border:2px solid var(--line);border-radius:var(--rb);padding:6px 8px;min-width:0}
+.settings{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;align-items:end}
+.settings label span{display:block;font-weight:800;font-size:13px;margin-bottom:4px}
+.settings input{width:100%;border:2px solid var(--line);border-radius:var(--rb);padding:8px 10px}
+.settings small{display:block;color:var(--muted);font-size:12px;margin-top:3px}
+table{width:100%;border-collapse:collapse}
+th,td{text-align:left;padding:8px 6px;border-top:1px solid var(--mist);vertical-align:middle;font-size:14px}
+th{font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em;border-top:0}
+td img{width:36px;height:36px;border-radius:8px;object-fit:cover;vertical-align:middle;margin-right:8px}
+.empty{color:var(--muted);padding:10px 0}
+@media (max-width:640px){.mt{grid-template-columns:1fr}.hide-sm{display:none}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header><h1>Muttville meetups<small>Staff view · Doggie Date friend matching</small></h1><a class="btn ghost" href="index.html">Back to the app</a></header>
+  <div class="demo">Demo: this page reads the bookings stored in this browser. Payments are simulated.</div>
+  <div class="tiles" id="tiles"></div>
+  <div class="tabs" role="tablist"><button data-tab="meetups" aria-selected="true">Meetups</button><button data-tab="dogs" aria-selected="false">Dogs</button><button data-tab="reports" aria-selected="false">Reports</button><button data-tab="settings" aria-selected="false">Settings</button></div>
+  <div id="main"></div>
+</div>
+<script>
+{
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+const LS = {get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } }, set(k, v) { localStorage.setItem(k, JSON.stringify(v)); }};
+const FEE = 20;
+const settings = () => Object.assign({muttvilleShare: 50, perDogPerEvening: 2, slotCapacity: 3, weeksAhead: 3}, LS.get('ddf.staff.settings', {}));
+let pets = {}, tab = 'meetups';
+const pad = n => String(n).padStart(2, '0');
+const parseDay = s => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
+const t12 = t => { const [h, m] = t.split(':').map(Number); return `${h % 12 || 12}:${pad(m)}`; };
+const end = t => { const [h, m] = t.split(':').map(Number); const e = h * 60 + m + 30; return `${pad(Math.floor(e / 60))}:${pad(e % 60)}`; };
+function who(id) {
+  if (id.startsWith('f:')) return {name: id[2].toUpperCase() + id.slice(3), sample: true};
+  const p = LS.get('ddf.pack.profiles', {})[id.slice(2)];
+  return {name: p?.name || 'Member', age: p?.age, verified: p?.phoneVerified, sample: false};
+}
+const today = () => { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
+
+function tiles() {
+  const ms = LS.get('ddf.pack.meetups', []), s = settings();
+  const up = ms.filter(m => (m.status === 'booked' || m.status === 'awaiting') && m.day >= today());
+  let paid = 0, refunded = 0;
+  ms.forEach(m => Object.values(m.paid || {}).forEach(() => { if (['vetoed', 'cancelled', 'declined'].includes(m.status)) refunded += FEE; else paid += FEE; }));
+  const people = Object.values(LS.get('ddf.pack.profiles', {})).filter(p => p.optIn).length;
+  $('#tiles').innerHTML = [
+    [up.filter(m => m.status === 'booked').length, 'Upcoming meetups booked'],
+    [up.filter(m => m.status === 'awaiting').length, 'Waiting on second person'],
+    [`$${paid}`, 'Collected (net of refunds)'],
+    [`$${(paid * s.muttvilleShare / 100).toFixed(0)}`, `Muttville share (${s.muttvilleShare}%, placeholder)`],
+    [LS.get('ddf.pack.reports', []).filter(r => r.status === 'open').length, 'Open reports'],
+    [people, 'Real people opted in (this browser)'],
+  ].map(([b, s]) => `<div class="tile"><b>${esc(b)}</b><span>${esc(s)}</span></div>`).join('');
+}
+function dogChip(u) { const p = pets[u]; return p ? `<span class="dog"><img src="${esc(p.photos[0])}" alt="">${esc(p.name)}${/foster/i.test(p.location || '') ? ' (in foster)' : ''}</span>` : ''; }
+function meetups() {
+  const ms = LS.get('ddf.pack.meetups', []).filter(m => m.day >= today()).sort((a, b) => (a.day + a.time).localeCompare(b.day + b.time));
+  if (!ms.length) return `<div class="card"><p class="empty">No upcoming meetups.</p></div>`;
+  const byDay = {};
+  ms.forEach(m => (byDay[m.day] = byDay[m.day] || []).push(m));
+  return Object.entries(byDay).map(([d, list]) => `<div class="card day"><h3>${parseDay(d).toLocaleDateString(undefined, {weekday: 'long', month: 'long', day: 'numeric'})} · ${list.filter(m => m.status === 'booked').length} booked</h3>
+    ${list.map(m => { const a = who(m.a), b = who(m.b), np = Object.keys(m.paid || {}).length;
+      return `<div class="mt"><div class="t">${t12(m.time)}–${t12(end(m.time))} PM</div>
+        <div><div class="who">${[a, b].map(p => `${esc(p.name)}${p.age ? `, ${p.age}` : ''}${p.sample ? ' <span class="st">Sample</span>' : ''}`).join(' &amp; ')}</div>
+          <div class="dogs">${m.dogs.map(dogChip).join('')}</div>
+          <div class="meta"><span class="st ${m.status}">${esc(m.status === 'awaiting' ? 'Awaiting 2nd person' : m.status)}</span> · ${np} of 2 paid${m.vetoReason ? ` · Reason: ${esc(m.vetoReason)}` : ''}</div></div>
+        <div>${m.status === 'booked' || m.status === 'awaiting' ? `<form class="veto" data-veto="${esc(m.id)}"><input name="r" placeholder="Reason (shown to both)" maxlength="140"><button class="btn sm warn">Veto</button></form>` : ''}</div></div>`; }).join('')}</div>`).join('');
+}
+function dogs() {
+  const ms = LS.get('ddf.pack.meetups', []).filter(m => (m.status === 'booked' || m.status === 'awaiting') && m.day >= today());
+  const dv = LS.get('ddf.staff.dogs', {});
+  const list = Object.values(pets).filter(p => p.source === 'muttville').sort((a, b) => a.name.localeCompare(b.name));
+  return `<div class="card"><h2>Muttville dogs available for meetups</h2><p class="meta" style="margin:-4px 0 10px;color:var(--muted)">Turning a dog off removes them from new bookings. Existing bookings stay until you veto them.</p>
+    <table><tr><th>Dog</th><th class="hide-sm">Where</th><th>Upcoming</th><th>Meetups</th></tr>
+    ${list.map(p => { const n = ms.filter(m => m.dogs.includes(p.uid)).length, off = dv[p.uid]?.veto;
+      return `<tr><td><img src="${esc(p.photos[0])}" alt="">${esc(p.name)}${(p.tags || []).some(t => /hospice/i.test(t)) ? ' <span class="st">Hospice</span>' : ''}</td><td class="hide-sm">${esc(p.location || '')}</td><td>${n}</td>
+        <td><button class="btn sm ${off ? '' : 'ghost'}" data-dog="${esc(p.uid)}">${off ? 'Off: turn on' : 'On: turn off'}</button></td></tr>`; }).join('')}</table></div>`;
+}
+function reports() {
+  const rs = LS.get('ddf.pack.reports', []).slice().reverse();
+  return `<div class="card"><h2>Reports</h2>${rs.length ? `<table><tr><th>When</th><th>Reported</th><th>By</th><th>Reason</th><th></th></tr>${rs.map(r => `<tr><td>${new Date(r.at).toLocaleString()}</td><td>${esc(r.whoName)}</td><td>${esc(r.byName || '')}</td>
+    <td>${esc(r.reason)}${r.note ? `<br><small>${esc(r.note)}</small>` : ''}</td><td>${r.status === 'open' ? `<button class="btn sm ghost" data-resolve="${esc(r.id)}">Mark reviewed</button>` : 'Reviewed'}</td></tr>`).join('')}</table>` : '<p class="empty">No reports.</p>'}</div>`;
+}
+function settingsView() {
+  const s = settings();
+  return `<div class="card"><h2>Settings</h2><form id="set" class="settings">
+    <label><span>Max meetups per dog per evening</span><input name="perDogPerEvening" type="number" min="1" max="4" value="${s.perDogPerEvening}"><small>Welfare cap. A dog is never booked twice in the same slot.</small></label>
+    <label><span>Meetups at the same time</span><input name="slotCapacity" type="number" min="1" max="8" value="${s.slotCapacity}"><small>How many pairs the space and staff can host per 30-minute slot.</small></label>
+    <label><span>Muttville share of each $${FEE} booking (%)</span><input name="muttvilleShare" type="number" min="0" max="100" value="${s.muttvilleShare}"><small>Placeholder until the partnership terms are set.</small></label>
+    <label><span>Weeks open for booking</span><input name="weeksAhead" type="number" min="1" max="8" value="${s.weeksAhead}"></label>
+    <div><button class="btn">Save</button></div></form>
+    <p style="margin-top:14px">Meetup hours: Tuesdays and Thursdays, 6:00 to 8:00 PM, in 30-minute slots. Up to 2 dogs per meetup.</p>
+    <p><button class="btn ghost sm" id="clearSamples">Remove sample meetups</button> <button class="btn ghost sm" id="reseed">Restore sample meetups</button></p></div>`;
+}
+function render() {
+  tiles();
+  document.querySelectorAll('.tabs button').forEach(b => b.setAttribute('aria-selected', b.dataset.tab === tab));
+  $('#main').innerHTML = {meetups, dogs, reports, settings: settingsView}[tab]();
+}
+document.addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.tab) { tab = b.dataset.tab; render(); }
+  else if (b.dataset.dog) { const dv = LS.get('ddf.staff.dogs', {}); dv[b.dataset.dog] = {veto: !dv[b.dataset.dog]?.veto, at: Date.now()}; LS.set('ddf.staff.dogs', dv); render(); }
+  else if (b.dataset.resolve) { const rs = LS.get('ddf.pack.reports', []); rs.find(r => r.id === b.dataset.resolve).status = 'reviewed'; LS.set('ddf.pack.reports', rs); render(); }
+  else if (b.id === 'clearSamples') { LS.set('ddf.pack.meetups', LS.get('ddf.pack.meetups', []).filter(m => !m.sample)); render(); }
+  else if (b.id === 'reseed') { LS.set('ddf.pack.meetups', LS.get('ddf.pack.meetups', []).filter(m => !m.sample)); localStorage.removeItem('ddf.pack.seeded.v1'); alertless('Sample meetups come back the next time you open the app.'); }
+});
+function alertless(msg) { const p = document.createElement('p'); p.textContent = msg; p.style.fontWeight = '700'; $('#main .card:last-child').appendChild(p); }
+document.addEventListener('submit', e => {
+  e.preventDefault();
+  const f = e.target;
+  if (f.dataset.veto) {
+    const ms = LS.get('ddf.pack.meetups', []), m = ms.find(x => x.id === f.dataset.veto);
+    m.status = 'vetoed'; m.vetoReason = f.r.value.trim() || 'Muttville needed to cancel this meetup.'; m.refunded = true; m.vetoedAt = Date.now();
+    LS.set('ddf.pack.meetups', ms); render();
+  } else if (f.id === 'set') {
+    const s = {}; new FormData(f).forEach((v, k) => s[k] = Math.max(0, +v));
+    LS.set('ddf.staff.settings', s); render();
+  }
+});
+const getJSON = u => fetch(u, {cache: 'no-cache'}).then(r => { if (!r.ok) throw new Error(r.status); return r.json(); });
+getJSON('pets.json').catch(() => getJSON('data/pets.json')).then(d => { (d.pets || []).forEach(p => pets[p.uid] = p); render(); }).catch(render);
+window.addEventListener('storage', render);
+}
+</script>
+</body>
+</html>
