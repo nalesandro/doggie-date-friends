@@ -2,9 +2,9 @@
    Doggie Date: Meet people (friend matching). Demo build.
    - Opt-in human profile (Bumble BFF-style: interests, prompts, "looking for", verification).
    - Suggestions = people who liked at least one of the same dogs, ranked by shared dogs.
-   - Mutual "Say hi" -> connected -> book a 30-min meetup at Muttville (Tue/Thu 6-8 PM, max 2 dogs).
-   - $20 per person, fake checkout. Split between Muttville donation and service charge (placeholder %).
-   - Everything lives in localStorage (keys start with ddf.pack.). Staff view: staff.html.
+   - Mutual "Say hi" -> connected -> book a 30-min meetup at the dogs' shelter (Muttville or SF SPCA; Tue/Thu 6-8 PM, max 2 dogs, one shelter per meetup).
+   - $20 per person, fake checkout. Split between a donation to the host shelter and a service charge (placeholder %).
+   - Shared data goes through store.js (artifact database when available, else localStorage). Staff view: staff.js.
    ===================================================================== */
 (() => {
 const DD = window.DD;
@@ -16,12 +16,19 @@ const FEE = 20;
 const SLOTS = ['18:00', '18:30', '19:00', '19:30'];
 const DAYS = [2, 4]; // Tue, Thu
 const MAX_DOGS = 2;
-const VENUE = {name: 'Muttville Senior Dog Rescue', addr: '750 Florida Street, San Francisco, CA 94110'};
-const settings = () => Object.assign({muttvilleShare: 50, perDogPerEvening: 2, slotCapacity: 3, weeksAhead: 3}, LS.get('ddf.staff.settings', {}));
+// Meetups happen at the dogs' own shelter. SF SPCA address from dogtrekker.com's directory (sfspca.org is behind a bot check).
+const VENUES = {
+  muttville: {name: 'Muttville Senior Dog Rescue', short: 'Muttville', addr: '750 Florida Street, San Francisco, CA 94110'},
+  sfspca: {name: 'SF SPCA Mission Adoption Center', short: 'SF SPCA', addr: '201 Alabama Street, San Francisco, CA 94103'},
+};
+const shelterKey = u => String(u).split(':')[0];
+const venueOf = m => VENUES[m.venue || shelterKey(m.dogs?.[0] || 'muttville')] || VENUES.muttville;
+const settings = () => Object.assign({muttvilleShare: 50, perDogPerEvening: 2, slotCapacity: 3, weeksAhead: 3}, DDStore.get('settings'));
 const K = {profiles: 'ddf.pack.profiles', links: 'ddf.pack.links', passes: 'ddf.pack.passes', blocks: 'ddf.pack.blocks',
   reports: 'ddf.pack.reports', meetups: 'ddf.pack.meetups', dogs: 'ddf.staff.dogs', seeded: 'ddf.pack.seeded.v1'};
-const get = k => LS.get(K[k], k === 'profiles' || k === 'links' || k === 'passes' || k === 'dogs' ? {} : []);
-const put = (k, v) => LS.set(K[k], v);
+// Shared collections live in DDStore; skipped people ("Not now") stay on this device.
+const get = k => k === 'passes' ? LS.get(K.passes, {}) : DDStore.get(k);
+const put = (k, v) => k === 'passes' ? LS.set(K.passes, v) : DDStore.put(k, v);
 const uid = () => Array.from(crypto.getRandomValues(new Uint8Array(6)), b => b.toString(16).padStart(2, '0')).join('');
 const money = n => `$${n.toFixed(2)}`;
 const split = () => { const m = Math.round(FEE * settings().muttvilleShare) / 100; return {muttville: m, service: FEE - m}; };
@@ -111,7 +118,7 @@ const FICTIONAL = [
     [['Ideal Saturday with a dog', 'Fort Funston, then fish tacos.'], ['Let\'s talk about', 'Your dream dog name. Mine is Chorizo.']],
     {skin: 2, hair: 'short', hairColor: 0, bg: 0, shirt: 1, beard: true}),
 ];
-// Deterministic "liked dogs" for each fictional person, drawn from the current dog list (mostly Muttville).
+// Deterministic "liked dogs" for each fictional person, drawn from the current dog list.
 function seeded(seed) { let h = 2166136261; for (const c of seed) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return () => { h = Math.imul(h ^ (h >>> 15), 2246822507); h = Math.imul(h ^ (h >>> 13), 3266489909); return ((h ^= h >>> 16) >>> 0) / 4294967296; }; }
 let fLikes = null;
 function fictionalLikes(f) {
@@ -121,27 +128,27 @@ function fictionalLikes(f) {
     const mv = pool.filter(u => u.startsWith('muttville:')), other = pool.filter(u => !u.startsWith('muttville:'));
     FICTIONAL.forEach(x => {
       const r = seeded(x.id), pick = (arr, n) => { const a = [...arr]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a.slice(0, n); };
-      fLikes[x.id] = [...pick(mv, 14), ...pick(other, 4)];
+      fLikes[x.id] = [...pick(mv, 12), ...pick(other, 6)];
     });
   }
   return fLikes[f.id] || [];
 }
 
 /* ---------------- people ---------------- */
-const me = () => DD.S && !DD.S.expired ? 'u:' + DD.S.email : null;
-const myProfile = () => me() ? get('profiles')[DD.S.email] || null : null;
+// A real person's id is a random key per account (never the email), so nothing identifying goes into shared data.
+const myKey = () => DD.S && !DD.S.expired ? DD.personKey(DD.S.email) : null;
+const me = () => myKey() ? 'u:' + myKey() : null;
+const myProfile = () => me() ? get('profiles')[myKey()] || null : null;
 const optedIn = () => !!myProfile()?.optIn;
 function realPeople() {
-  const users = DD.demoUsers(), prof = get('profiles');
-  return Object.entries(prof).filter(([, p]) => p.optIn && !p.paused).map(([email, p]) => ({...p, id: 'u:' + email, email, likes: (users[email]?.swipes?.liked) || []}));
+  return Object.entries(get('profiles')).filter(([k, p]) => p.optIn && !p.paused && 'u:' + k !== me()).map(([k, p]) => ({...p, id: 'u:' + k, likes: p.likes || []}));
 }
 function person(id) {
   if (!id) return null;
   if (id.startsWith('f:')) { const f = FICTIONAL.find(x => x.id === id); return f ? {...f, likes: fictionalLikes(f)} : null; }
-  const email = id.slice(2), p = get('profiles')[email];
+  const p = get('profiles')[id.slice(2)];
   if (!p) return null;
-  const likes = id === me() ? DD.sw.liked : (DD.demoUsers()[email]?.swipes?.liked || []);
-  return {...p, id, email, likes};
+  return {...p, id, likes: id === me() ? DD.sw.liked : (p.likes || [])};
 }
 const everyone = () => [...FICTIONAL.map(f => ({...f, likes: fictionalLikes(f)})), ...realPeople()];
 const avatarHTML = (p, cls = '') => `<span class="pk-av ${cls}">${p.photo ? `<img src="${esc(p.photo)}" alt="">` : avatarSVG(p.avatar || {skin: 0, hair: 'short', hairColor: 0, bg: 0, shirt: 0})}</span>`;
@@ -185,10 +192,12 @@ function setLink(a, b, patch) {
 function settleFictional() {
   const links = get('links'); let changed = false;
   for (const [k, l] of Object.entries(links)) {
+    if (!k.split('|').includes(me())) continue;
     if (l.status === 'pending' && l.respondAt && Date.now() >= l.respondAt) { l.status = 'connected'; l.connectedAt = l.respondAt; delete l.respondAt; changed = true; l.notify = true; }
   }
   const ms = get('meetups');
   for (const m of ms) {
+    if (![m.a, m.b].includes(me())) continue;
     if (m.status === 'awaiting' && m.respondAt && Date.now() >= m.respondAt) {
       const other = [m.a, m.b].find(x => x.startsWith('f:') && !m.paid[x]);
       if (other) m.paid[other] = {at: m.respondAt, amount: FEE, card: 'demo'};
@@ -230,8 +239,9 @@ const active = m => m.status === 'booked' || m.status === 'awaiting';
 // Why a slot can't be booked (null = available). Checks venue capacity, per-dog caps and the people's own bookings.
 function slotProblem(day, t, dogs, a, b, ignoreId) {
   if (slotStart(day, t) <= new Date(Date.now() + 2 * 36e5)) return 'Too soon';
+  const venue = shelterKey(dogs[0] || 'muttville');
   const ms = get('meetups').filter(m => active(m) && m.id !== ignoreId && m.day === day);
-  if (ms.filter(m => m.time === t).length >= settings().slotCapacity) return 'Full';
+  if (ms.filter(m => m.time === t && (m.venue || 'muttville') === venue).length >= settings().slotCapacity) return 'Full';
   for (const u of dogs) {
     const dm = ms.filter(m => m.dogs.includes(u));
     if (dm.some(m => m.time === t)) return `${DD.byId(u)?.name || 'Dog'} is booked`;
@@ -244,19 +254,20 @@ const dogVetoed = u => !!get('dogs')[u]?.veto;
 
 /* ---------------- sample bookings for the staff view ---------------- */
 function seedSamples() {
-  if (LS.get(K.seeded, false) || !DD.pets.length) return;
+  if (get('meta').seeded || !DD.pets.length || !DDStore.loadedAll || DDStore.canWrite === false) return;
   const days = meetupDays(), ms = get('meetups');
-  const pairs = [['maya', 'imani'], ['daniel', 'chris'], ['june', 'walter'], ['priya', 'sam'], ['nadia', 'marcus'], ['rosa', 'alicia']];
+  const pairs = [['maya', 'imani'], ['daniel', 'chris'], ['june', 'walter'], ['priya', 'sam'], ['nadia', 'marcus'], ['rosa', 'alicia'], ['theo', 'luis']];
   pairs.forEach(([x, y], i) => {
     const a = FICTIONAL.find(f => f.id === 'f:' + x), b = FICTIONAL.find(f => f.id === 'f:' + y);
-    const sh = sharedDogs({likes: fictionalLikes(a)}, {likes: fictionalLikes(b)}).filter(u => u.startsWith('muttville:'));
-    const dogs = (sh.length ? sh : fictionalLikes(a).filter(u => u.startsWith('muttville:'))).slice(0, 1 + (i % 2));
+    const want = i % 3 === 2 ? 'sfspca' : 'muttville';
+    const sh = sharedDogs({likes: fictionalLikes(a)}, {likes: fictionalLikes(b)}).filter(u => shelterKey(u) === want);
+    const dogs = (sh.length ? sh : fictionalLikes(a).filter(u => shelterKey(u) === want)).slice(0, 1 + (i % 2));
     const day = days[Math.min(days.length - 1, Math.floor(i / 2))], time = SLOTS[i % SLOTS.length];
     if (!day || !dogs.length) return;
-    ms.push({id: uid(), a: a.id, b: b.id, dogs, day, time, status: 'booked', proposedBy: a.id, sample: true, createdAt: Date.now() - 864e5 * (1 + i),
+    ms.push({id: uid(), a: a.id, b: b.id, dogs, venue: want, day, time, status: 'booked', proposedBy: a.id, sample: true, createdAt: Date.now() - 864e5 * (1 + i),
       paid: {[a.id]: {at: Date.now() - 864e5, amount: FEE, card: 'demo'}, [b.id]: {at: Date.now() - 864e5, amount: FEE, card: 'demo'}}});
   });
-  put('meetups', ms); LS.set(K.seeded, true);
+  put('meetups', ms); put('meta', Object.assign(get('meta'), {seeded: {at: Date.now()}}));
 }
 
 /* ---------------- rendering: People tab ---------------- */
@@ -276,6 +287,8 @@ function render() {
     </div>
     ${mp.paused ? `<div class="pk-note">You're paused, so new people won't see you. <button class="link" data-pkresume>Resume</button></div>` : ''}
     <div class="pk-body scroller" id="pkBody"></div>`;
+  const note = document.createElement('p'); note.className = 'note pk-sync ' + DDStore.status; note.textContent = DDStore.statusText();
+  el.appendChild(note);
   const body = $('#pkBody');
   if (tab === 'discover') {
     if (!DD.sw.liked.length) { body.innerHTML = NEED_LIKES; return; }
@@ -283,7 +296,7 @@ function render() {
     const s = sug[idx];
     body.innerHTML = s ? `<p class="pk-count">${plural(sug.length, 'person', 'people')} liked the same dogs as you</p>${profileCard(s.o, s.shared, s.common)}
         <div class="pk-acts sticky"><button class="btn ghost" data-pkpass="${esc(s.o.id)}">Not now</button><button class="btn" data-pkhi="${esc(s.o.id)}">Say hi</button></div>
-        <p class="note">If you both say hi, you're connected and can plan a meetup at Muttville.</p>`
+        <p class="note">If you both say hi, you're connected and can plan a meetup at the dogs' shelter.</p>`
       : `<div class="empty pk-empty"><h2>That's everyone for now</h2><p>${outgoing().length ? `You said hi to ${plural(outgoing().length, 'person', 'people')}. ` : ''}Like more dogs to meet more people. New people join every week.</p><button class="btn" data-go="meet">Meet more dogs</button>${(get('passes')[me()] || []).length ? '<button class="btn ghost" data-pkunpass>Show people I skipped</button>' : ''}</div>`;
   } else if (tab === 'requests') {
     const out = outgoing();
@@ -292,7 +305,7 @@ function render() {
       : `<div class="empty pk-empty"><h2>No one yet</h2><p>When someone who liked the same dogs says hi, they show up here.</p></div>`) +
       (out.length ? `<h3 class="pk-h">Waiting on them</h3>` + out.map(l => { const o = person(l.other); return rowHTML(o, sharedDogs(person(me()), o), `<span class="pk-st">You said hi ${ago(l.at)}</span>`, `<button class="chip" data-pkview="${esc(o.id)}">View profile</button>`); }).join('') : '');
   } else {
-    body.innerHTML = con.length ? con.map(l => connRow(l)).join('') : `<div class="empty pk-empty"><h2>No connections yet</h2><p>When you and someone else both say hi, you can book a meetup at Muttville with the dogs you both liked.</p><button class="btn" data-pktab="discover">Discover people</button></div>`;
+    body.innerHTML = con.length ? con.map(l => connRow(l)).join('') : `<div class="empty pk-empty"><h2>No connections yet</h2><p>When you and someone else both say hi, you can book a meetup with the dogs you both liked, at their shelter.</p><button class="btn" data-pktab="discover">Discover people</button></div>`;
   }
 }
 const ago = t => { const m = Math.round((Date.now() - t) / 6e4); return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} hr ago` : `${Math.round(m / 1440)} days ago`; };
@@ -326,7 +339,7 @@ function connRow(l) {
   else if (m && m.status === 'awaiting' && m.proposedBy === me()) { st = `<span class="pk-st">Waiting for ${esc(o.name)} to confirm ${esc(whenTxt(m.day, m.time))}</span>`; act += `<button class="chip" data-pkmeetup="${esc(m.id)}">Details</button>`; }
   else if (m && m.status === 'awaiting') { st = `<span class="pk-st ok">${esc(o.name)} picked ${esc(whenTxt(m.day, m.time))}</span>`; act += `<button class="chip pk-go" data-pkmeetup="${esc(m.id)}">Review and confirm</button>`; }
   else {
-    if (m && m.status === 'vetoed') st = `<span class="pk-st warn">Muttville cancelled your meetup. You've been refunded.</span>`;
+    if (m && m.status === 'vetoed') st = `<span class="pk-st warn">${esc(venueOf(m).short)} cancelled your meetup. You've been refunded.</span>`;
     else if (m && m.status === 'declined') st = `<span class="pk-st warn">${m.declinedBy === me() ? 'You' : esc(o.name)} asked for a different time.</span>`;
     else if (m && m.status === 'cancelled') st = `<span class="pk-st warn">Meetup cancelled. Refunded.</span>`;
     else st = `<span class="pk-st">Connected ${ago(l.connectedAt || l.at)}</span>`;
@@ -363,7 +376,7 @@ function menu(id) {
 const REASONS = ['Fake profile or spam', 'Inappropriate photo or profile', 'Made me feel unsafe', 'May be under 18', 'Behaviour at a meetup', 'Something else'];
 function reportForm(id) {
   const o = person(id);
-  sheet(`<h2>Report ${esc(o.name)}</h2><p class="pk-sub">Muttville's meetup team reviews every report.</p>
+  sheet(`<h2>Report ${esc(o.name)}</h2><p class="pk-sub">The shelters' meetup staff review every report.</p>
     <form id="pkRep"><div class="pk-radios">${REASONS.map((r, i) => `<label><input type="radio" name="r" value="${esc(r)}" ${i ? '' : 'checked'}> ${esc(r)}</label>`).join('')}</div>
     <label class="field"><span>Anything else we should know? (optional)</span><textarea name="note" rows="3" maxlength="500"></textarea></label>
     <label class="pk-check"><input type="checkbox" name="block" checked> Also block ${esc(o.name)}</label>
@@ -389,26 +402,26 @@ function startBooking(otherId, existing) {
   const sh = sharedDogs(mine, o);
   const either = [...new Set([...mine.likes, ...o.likes])].filter(u => DD.byId(u));
   bk = {other: otherId, step: 'dogs', dogs: [], day: null, time: null, existing};
-  const choosable = u => u.startsWith('muttville:') && !dogVetoed(u);
+  const choosable = u => !dogVetoed(u);
   bk.sharedMv = sh.filter(choosable);
   bk.otherMv = either.filter(u => choosable(u) && !sh.includes(u));
-  bk.sharedOther = sh.filter(u => !u.startsWith('muttville:'));
   bk.dogs = bk.sharedMv.slice(0, 1);
   bookingStep();
 }
 function dogPick(u) {
   const p = DD.byId(u), on = bk.dogs.includes(u), foster = /foster/i.test(p.location || '');
-  return `<button class="pk-pick ${on ? 'on' : ''}" data-pkpick="${esc(u)}" aria-pressed="${on}"><img src="${esc(p.photos[0])}" alt=""><span><b>${esc(p.name)}</b><small>${esc(DD.facts(p))}${foster ? ' · In foster: Muttville confirms they can come' : ''}${DD.isHospice(p) ? ' · Hospice' : ''}</small></span><i>${on ? '✓' : ''}</i></button>`;
+  return `<button class="pk-pick ${on ? 'on' : ''}" data-pkpick="${esc(u)}" aria-pressed="${on}"><img src="${esc(p.photos[0])}" alt=""><span><b>${esc(p.name)}</b><small>${esc(VENUES[shelterKey(u)]?.short || '')} · ${esc(DD.facts(p))}${foster ? ' · In foster: Muttville confirms they can come' : ''}${DD.isHospice(p) ? ' · Hospice' : ''}</small></span><i>${on ? '✓' : ''}</i></button>`;
 }
 function bookingStep() {
   const o = person(bk.other), sp = split();
   const steps = ['dogs', 'time', 'pay'];
   const head = `<div class="pk-steps">${steps.map(s => `<i class="${steps.indexOf(s) <= steps.indexOf(bk.step) ? 'on' : ''}"></i>`).join('')}</div>`;
   if (bk.step === 'dogs') {
-    sheet(`${head}<h2>Which dogs should join?</h2><p class="pk-sub">Pick up to ${MAX_DOGS}. Meetups happen at Muttville, so only Muttville dogs can join.</p>
-      ${bk.sharedMv.length ? `<h3 class="pk-h">You both liked</h3>${bk.sharedMv.map(dogPick).join('')}` : `<p class="pk-note">You and ${esc(o.name)} don't share a Muttville dog yet. Pick one either of you liked.</p>`}
-      ${bk.otherMv.length ? `<details class="more" ${bk.sharedMv.length ? '' : 'open'}><summary>Other Muttville dogs one of you liked (${bk.otherMv.length})</summary>${bk.otherMv.map(dogPick).join('')}</details>` : ''}
-      ${bk.sharedOther.length ? `<p class="fine" style="text-align:left">${esc(dogNames(bk.sharedOther))} ${bk.sharedOther.length === 1 ? 'is' : 'are'} at the SF SPCA and can't join a Muttville meetup.</p>` : ''}
+    const v = bk.dogs.length ? VENUES[shelterKey(bk.dogs[0])] : null;
+    sheet(`${head}<h2>Which dogs should join?</h2><p class="pk-sub">Pick up to ${MAX_DOGS} from the same shelter. You'll meet at that shelter.</p>
+      ${v ? `<div class="pk-note">Meeting at ${esc(v.name)}, ${esc(v.addr)}</div>` : ''}
+      ${bk.sharedMv.length ? `<h3 class="pk-h">You both liked</h3>${bk.sharedMv.map(dogPick).join('')}` : `<p class="pk-note">You and ${esc(o.name)} don't share an available dog right now. Pick one either of you liked.</p>`}
+      ${bk.otherMv.length ? `<details class="more" ${bk.sharedMv.length ? '' : 'open'}><summary>Other dogs one of you liked (${bk.otherMv.length})</summary>${bk.otherMv.map(dogPick).join('')}</details>` : ''}
       <button class="btn block" data-pknext="time" ${bk.dogs.length ? '' : 'disabled'}>Next: pick a time</button>`);
   } else if (bk.step === 'time') {
     const days = meetupDays();
@@ -420,7 +433,7 @@ function bookingStep() {
   } else if (bk.step === 'pay') {
     checkout({title: 'Book your meetup', other: o, day: bk.day, time: bk.time, dogs: bk.dogs, cta: `Pay ${money(FEE)} and send to ${o.name}`,
       after: `${o.name} confirms and pays their own ${money(FEE)}. If they don't, you get a full refund.`, back: 'time', onPay: card => {
-        const m = {id: uid(), a: me(), b: o.id, dogs: bk.dogs, day: bk.day, time: bk.time, status: 'awaiting', proposedBy: me(), createdAt: Date.now(), paid: {[me()]: {at: Date.now(), amount: FEE, card}}};
+        const m = {id: uid(), a: me(), b: o.id, dogs: bk.dogs, venue: shelterKey(bk.dogs[0]), day: bk.day, time: bk.time, status: 'awaiting', proposedBy: me(), createdAt: Date.now(), paid: {[me()]: {at: Date.now(), amount: FEE, card}}};
         if (o.fictional) m.respondAt = Date.now() + 4000;
         put('meetups', [...get('meetups'), m]);
         bk = null; done(m);
@@ -428,16 +441,16 @@ function bookingStep() {
   }
 }
 function checkout({title, other, day, time, dogs, cta, after, back, onPay}) {
-  const sp = split();
+  const sp = split(), v = VENUES[shelterKey(dogs[0])] || VENUES.muttville;
   sheet(`${back ? `<div class="pk-steps"><i class="on"></i><i class="on"></i><i class="on"></i></div>` : ''}<h2>${esc(title)}</h2>
-    <div class="pk-sum">${avatarHTML(other, 'thumb')}<div><b>${esc(whenTxt(day, time))}</b><p>With ${esc(other.name)} and ${esc(dogNames(dogs))}</p><p>${esc(VENUE.name)}, ${esc(VENUE.addr)}</p></div></div>
-    <div class="pk-bill"><div><span>Donation to Muttville</span><b>${money(sp.muttville)}</b></div><div><span>Service charge (keeps the app running)</span><b>${money(sp.service)}</b></div><div class="tot"><span>You pay</span><b>${money(FEE)}</b></div></div>
+    <div class="pk-sum">${avatarHTML(other, 'thumb')}<div><b>${esc(whenTxt(day, time))}</b><p>With ${esc(other.name)} and ${esc(dogNames(dogs))}</p><p>${esc(v.name)}, ${esc(v.addr)}</p></div></div>
+    <div class="pk-bill"><div><span>Donation to ${esc(v.short)}</span><b>${money(sp.muttville)}</b></div><div><span>Service charge (keeps the app running)</span><b>${money(sp.service)}</b></div><div class="tot"><span>You pay</span><b>${money(FEE)}</b></div></div>
     <div class="demo-bar"><span>Demo checkout. No card is charged.</span></div>
     <form id="pkPay" class="pk-card-form">
       <label class="field"><span>Card number</span><input name="cc" inputmode="numeric" value="4242 4242 4242 4242" autocomplete="off"></label>
       <div class="pk-2"><label class="field"><span>Expiry</span><input name="exp" value="12/29" autocomplete="off"></label><label class="field"><span>CVC</span><input name="cvc" value="123" inputmode="numeric" autocomplete="off"></label></div>
       <button class="btn block">${esc(cta)}</button></form>
-    <p class="fine" style="text-align:left">${esc(after)} Cancel at least 24 hours ahead for a full refund. If Muttville has to cancel, you're refunded automatically.</p>
+    <p class="fine" style="text-align:left">${esc(after)} Cancel at least 24 hours ahead for a full refund. If the shelter has to cancel, you're refunded automatically.</p>
     ${back ? `<p class="fine"><button class="link" data-pknext="${back}">Back</button></p>` : ''}`);
   $('#pkPay').addEventListener('submit', e => {
     e.preventDefault();
@@ -451,7 +464,7 @@ function done(m) {
   const booked = m.status === 'booked';
   sheet(`<div class="pk-done"><div class="pk-pair">${avatarHTML(person(me()), 'mid')}${m.dogs.slice(0, 2).map(u => `<span class="pk-av mid"><img src="${esc(DD.byId(u).photos[0])}" alt=""></span>`).join('')}${avatarHTML(o, 'mid')}</div>
     <h2>${booked ? "You're booked" : 'Request sent'}</h2>
-    <p>${booked ? `See you at Muttville on ${esc(whenTxt(m.day, m.time))}.` : `Paid ${money(FEE)}. We'll tell you when ${esc(o.name)} confirms.`}</p>
+    <p>${booked ? `See you at ${esc(venueOf(m).short)} on ${esc(whenTxt(m.day, m.time))}.` : `Paid ${money(FEE)}. We'll tell you when ${esc(o.name)} confirms.`}</p>
     <button class="btn block" data-pkmeetup="${esc(m.id)}">Meetup details</button><button class="btn ghost block" data-close>Done</button></div>`);
   render();
 }
@@ -460,15 +473,15 @@ function meetupSheet(id) {
   const m = get('meetups').find(x => x.id === id);
   if (!m) return;
   const o = person([m.a, m.b].find(x => x !== me())), mineConfirm = m.status === 'awaiting' && m.proposedBy !== me();
-  const st = {booked: 'Booked', awaiting: m.proposedBy === me() ? `Waiting for ${o.name} to confirm` : `${o.name} picked this time`, vetoed: 'Cancelled by Muttville (refunded)', cancelled: 'Cancelled (refunded)', declined: 'Declined'}[m.status];
+  const st = {booked: 'Booked', awaiting: m.proposedBy === me() ? `Waiting for ${o.name} to confirm` : `${o.name} picked this time`, vetoed: `Cancelled by ${venueOf(m).short} (refunded)`, cancelled: 'Cancelled (refunded)', declined: 'Declined'}[m.status];
   sheet(`<h2>Meetup with ${esc(o.name)}</h2><p class="pk-sub">${esc(st)}</p>
-    <div class="pk-sum">${avatarHTML(o, 'thumb')}<div><b>${esc(whenTxt(m.day, m.time))}</b><p>${esc(VENUE.name)}<br>${esc(VENUE.addr)}</p></div></div>
+    <div class="pk-sum">${avatarHTML(o, 'thumb')}<div><b>${esc(whenTxt(m.day, m.time))}</b><p>${esc(venueOf(m).name)}<br>${esc(venueOf(m).addr)}</p></div></div>
     <h3 class="pk-h">With</h3>${m.dogs.map(u => { const p = DD.byId(u); return p ? `<button class="pk-pick" data-pkdog="${esc(u)}"><img src="${esc(p.photos[0])}" alt=""><span><b>${esc(p.name)}</b><small>${esc(DD.facts(p))}</small></span></button>` : ''; }).join('')}
-    ${m.status === 'vetoed' && m.vetoReason ? `<p class="pk-note">Note from Muttville: ${esc(m.vetoReason)}</p>` : ''}
+    ${m.status === 'vetoed' && m.vetoReason ? `<p class="pk-note">Note from ${esc(venueOf(m).short)}: ${esc(m.vetoReason)}</p>` : ''}
     ${m.status === 'booked' || m.status === 'awaiting' ? `<h3 class="pk-h">What to expect</h3><ul class="pk-list">
       <li>Check in at the front desk a few minutes early. Staff will introduce you to each other and to the dogs.</li>
-      <li>You'll have 30 minutes in the meet area. Muttville staff are nearby the whole time.</li>
-      <li>First meetups happen only at Muttville. What you do after that is up to you.</li>
+      <li>You'll have 30 minutes in the meet area. Shelter staff are nearby the whole time.</li>
+      <li>First meetups happen only at the shelter. What you do after that is up to you.</li>
       <li>Fell for one of the dogs? Tell staff. They'll walk you through adopting.</li></ul>` : ''}
     <h3 class="pk-h">Payment</h3><p class="pk-pay">${m.paid[me()] ? `You paid ${money(FEE)} (${esc(m.paid[me()].card)})${['vetoed', 'cancelled', 'declined'].includes(m.status) ? ', refunded' : ''}.` : 'Not paid yet.'}</p>
     ${mineConfirm ? `<div class="pk-acts"><button class="btn ghost" data-pkdeclinemeet="${esc(m.id)}">Different time</button><button class="btn" data-pkconfirm="${esc(m.id)}">Confirm and pay ${money(FEE)}</button></div>` : ''}
@@ -483,7 +496,7 @@ const HOODS = ['Bayview', 'Bernal Heights', 'Castro', 'Dogpatch', 'Excelsior', '
 let ob = null;
 function startOptIn(edit) {
   const cur = myProfile();
-  ob = {step: edit ? 1 : 0, edit: !!edit, d: Object.assign({name: DD.S.name || '', age: '', gender: '', hood: '', meet: 'everyone', ageMin: 21, ageMax: 99, looking: '', interests: [], prompts: [[PROMPTS[0], ''], [PROMPTS[2], '']], photo: null, avatar: randomAvatar(), phone: '', phoneVerified: false, agreed: false}, cur || {})};
+  ob = {step: edit ? 1 : 0, edit: !!edit, d: Object.assign({phone: LS.get('ddf.pack.phone.' + myKey(), ''), name: DD.S.name || '', age: '', gender: '', hood: '', meet: 'everyone', ageMin: 21, ageMax: 99, looking: '', interests: [], prompts: [[PROMPTS[0], ''], [PROMPTS[2], '']], photo: null, avatar: randomAvatar(), phone: '', phoneVerified: false, agreed: false}, cur || {})};
   obStep();
 }
 const OB_STEPS = 5;
@@ -496,8 +509,8 @@ function obStep() {
       <p class="pk-sub">Liking the same dog says more than most profiles do, and it gives you something to talk about.</p>
       <ol class="pk-how"><li><span><b>We suggest people</b> who liked at least one of the same dogs as you.</span></li>
       <li><span><b>If you both say hi</b>, you're connected.</span></li>
-      <li><span><b>Meet for 30 minutes at Muttville</b> with the dogs, on a Tuesday or Thursday evening. Staff are there the whole time.</span></li></ol>
-      <div class="pk-note">Joining is free. Booking a meetup is ${money(FEE)} per person: ${money(sp.muttville)} goes to Muttville and ${money(sp.service)} keeps the app running.</div>
+      <li><span><b>Meet for 30 minutes at the dogs' shelter</b>, Muttville or the SF SPCA, on a Tuesday or Thursday evening. Staff are there the whole time.</span></li></ol>
+      <div class="pk-note">Joining is free. Booking a meetup is ${money(FEE)} per person: ${money(sp.muttville)} goes to the shelter you visit and ${money(sp.service)} keeps the app running.</div>
       <button class="btn block" data-obnext>Set up my profile</button>
       <p class="fine">Only people who also opt in can see your profile. You can pause or delete it any time.</p></div>`);
   } else if (ob.step === 1) {
@@ -505,7 +518,7 @@ function obStep() {
       <div class="pk-photo">${avatarHTML(d, 'big')}<div class="pk-photo-btns">
         <label class="chip"><input type="file" accept="image/*" id="obFile" hidden>Upload a photo</label>
         <button class="chip" data-obav>${d.photo ? 'Use a cartoon instead' : 'Try another cartoon'}</button></div></div>
-      <p class="fine" style="text-align:left;margin-top:0">A real photo helps people recognize you at Muttville. A cartoon is fine too.</p>
+      <p class="fine" style="text-align:left;margin-top:0">A real photo helps people recognize you at the shelter. A cartoon is fine too.</p>
       <label class="field"><span>First name</span><input id="obName" maxlength="30" value="${esc(d.name)}"></label>
       <div class="pk-2"><label class="field"><span>Age</span><input id="obAge" type="number" min="18" max="110" inputmode="numeric" value="${esc(d.age)}"></label>
       <label class="field"><span>Neighborhood</span><select id="obHood"><option value="">Choose</option>${HOODS.map(h => `<option ${h === d.hood ? 'selected' : ''}>${esc(h)}</option>`).join('')}</select></label></div>
@@ -536,7 +549,7 @@ function obStep() {
   } else if (ob.step === 5) {
     sheet(`${obHead()}<h2>Our ground rules</h2>
       <ul class="pk-list"><li>You're 18 or older and you are who your profile says.</li><li>Be kind. No means no, and "just friends" means just friends.</li>
-      <li>First meetups happen only at Muttville during meetup hours, with staff nearby.</li><li>The dogs' comfort comes first. Staff can end or cancel a meetup at any time.</li>
+      <li>First meetups happen only at the dogs' shelter during meetup hours, with staff nearby.</li><li>The dogs' comfort comes first. Staff can end or cancel a meetup at any time.</li>
       <li>Report anyone who makes you uncomfortable. Block them with one tap.</li></ul>
       <label class="pk-check"><input type="checkbox" id="obAgree" ${d.agreed ? 'checked' : ''}> I agree</label>
       <p class="err" id="obErr" hidden></p>
@@ -556,8 +569,10 @@ function obValidate() {
 function saveOb3() { $$('[data-oba]').forEach(t => { ob.d.prompts[+t.dataset.oba][1] = t.value; }); $$('[data-obq]').forEach(s => { ob.d.prompts[+s.dataset.obq][0] = s.value; }); }
 function finishOptIn() {
   if (!$('#obAgree').checked) return obErr('Please agree to the ground rules.');
-  const all = get('profiles'), was = all[DD.S.email];
-  all[DD.S.email] = Object.assign({}, ob.d, {agreed: true, optIn: true, paused: false, created: was?.created || Date.now(), updated: Date.now()});
+  const all = get('profiles'), was = all[myKey()];
+  const {phone, ...shared} = ob.d; // the phone number stays on this device
+  LS.set('ddf.pack.phone.' + myKey(), phone);
+  all[myKey()] = Object.assign({}, shared, {agreed: true, optIn: true, paused: false, likes: [...DD.sw.liked], created: was?.created || Date.now(), updated: Date.now()});
   put('profiles', all);
   DD.Track.log(ob.edit ? 'people_profile_edit' : 'people_optin');
   const edit = ob.edit; ob = null;
@@ -601,11 +616,11 @@ document.addEventListener('click', e => {
   // entry points
   else if (d.pkoptin !== undefined) startOptIn(false);
   else if (d.pkedit !== undefined) startOptIn(true);
-  else if (d.pkpause !== undefined) { const a = get('profiles'); a[DD.S.email].paused = !a[DD.S.email].paused; put('profiles', a); DD.closeSheets(); DD.toast(a[DD.S.email].paused ? 'Paused. New people won\'t see you.' : 'You\'re visible again', null); render(); }
-  else if (d.pkresume !== undefined) { const a = get('profiles'); a[DD.S.email].paused = false; put('profiles', a); render(); }
+  else if (d.pkpause !== undefined) { const a = get('profiles'); a[myKey()].paused = !a[myKey()].paused; put('profiles', a); DD.closeSheets(); DD.toast(a[myKey()].paused ? 'Paused. New people won\'t see you.' : 'You\'re visible again', null); render(); }
+  else if (d.pkresume !== undefined) { const a = get('profiles'); a[myKey()].paused = false; put('profiles', a); render(); }
   else if (d.pkleave !== undefined) {
     if (t.dataset.confirm !== '1') { t.dataset.confirm = '1'; t.textContent = 'Tap again to delete'; return; }
-    const a = get('profiles'); delete a[DD.S.email]; put('profiles', a);
+    const a = get('profiles'); delete a[myKey()]; put('profiles', a);
     const m = me(), links = get('links'); for (const k in links) if (k.split('|').includes(m)) delete links[k]; put('links', links);
     put('meetups', get('meetups').map(x => active(x) && [x.a, x.b].includes(m) ? {...x, status: 'cancelled', cancelledBy: m, refunded: true} : x));
     DD.closeSheets(); updateBadge(); DD.showTab('meet'); DD.renderList(); DD.toast('Your people profile is deleted', null);
@@ -631,6 +646,7 @@ document.addEventListener('click', e => {
   else if (d.pkbook) startBooking(d.pkbook, meetupFor(d.pkbook));
   else if (d.pkpick) {
     const i = bk.dogs.indexOf(d.pkpick);
+    if (i < 0 && bk.dogs.length && shelterKey(bk.dogs[0]) !== shelterKey(d.pkpick)) { bk.dogs = []; DD.toast('One shelter per meetup, so we switched shelters', null); }
     if (i >= 0) bk.dogs.splice(i, 1); else if (bk.dogs.length < MAX_DOGS) bk.dogs.push(d.pkpick); else { DD.toast(`Up to ${MAX_DOGS} dogs per meetup`, null); return; }
     bk.time = null; const y = $('#pkPanel').scrollTop; bookingStep(); $('#pkPanel').scrollTop = y;
   }
@@ -661,7 +677,7 @@ function accept(id) {
 function celebrate(id) {
   const o = person(id), sh = sharedDogs(person(me()), o);
   $('#match').innerHTML = `<div class="pk-pair">${avatarHTML(person(me()), 'mid')}${sh.slice(0, 1).map(u => `<span class="pk-av mid"><img src="${esc(DD.byId(u).photos[0])}" alt=""></span>`).join('')}${avatarHTML(o, 'mid')}</div>
-    <h1 style="font-size:clamp(34px,10vw,48px)">You're connected</h1><p>You and ${esc(o.name)} both liked ${esc(dogNames(sh))}. Want to meet them together at Muttville?</p>
+    <h1 style="font-size:clamp(34px,10vw,48px)">You're connected</h1><p>You and ${esc(o.name)} both liked ${esc(dogNames(sh))}. Want to meet them together at the shelter?</p>
     <div class="btns"><button class="btn" data-pkbook="${esc(id)}" data-closematch>Plan a meetup</button><button class="btn ghost" data-closematch>Later</button></div>`;
   $('#match').classList.add('on');
 }
@@ -680,9 +696,30 @@ setInterval(() => {
 }, 1500);
 
 /* ---------------- hooks for index.html ---------------- */
+// Keep my liked dogs on my shared profile, so people on other phones can match with me.
+function syncLikes() {
+  const k = myKey(), all = get('profiles'), p = all[k];
+  if (!p || !p.optIn || DDStore.canWrite === false) return;
+  if (JSON.stringify(p.likes || []) !== JSON.stringify(DD.sw.liked)) { p.likes = [...DD.sw.liked]; p.updated = Date.now(); put('profiles', all); }
+}
+setInterval(() => { if (me() && DDStore.loadedAll) syncLikes(); }, 3000);
+// Other phones' changes arrive here.
+let rt = null;
+DDStore.onChange(why => {
+  if (why === 'put') return;
+  clearTimeout(rt);
+  rt = setTimeout(() => {
+    if (!me()) return;
+    seedSamples(); updateBadge();
+    const typing = /INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName || '');
+    if (!$('#people')?.hidden && !typing) render();
+    window.Staff?.refresh();
+  }, 150);
+});
+
 window.Pack = {
   optedIn,
-  enter() { seedSamples(); settleFictional(); updateBadge(); },
+  enter() { DDStore.ready.then(() => { seedSamples(); settleFictional(); updateBadge(); }); updateBadge(); },
   render,
   reset() { tab = 'discover'; idx = 0; bk = null; ob = null; },
   listBanner() {
@@ -694,12 +731,12 @@ window.Pack = {
     if (!others.length) return '';
     const top = DD.sw.liked.map(u => ({u, n: others.filter(o => o.likes.includes(u)).length})).sort((a, b) => b.n - a.n)[0];
     return `<div class="pk-banner"><div class="pk-pair sm">${others.slice(0, 3).map(o => avatarHTML(o, 'sm')).join('')}</div>
-      <div><b>${plural(top.n, 'person', 'people')} also liked ${esc(DD.byId(top.u)?.name || 'your dogs')}</b><p>Opt in to meet people who liked the same dogs, then visit them together at Muttville.</p>
+      <div><b>${plural(top.n, 'person', 'people')} also liked ${esc(DD.byId(top.u)?.name || 'your dogs')}</b><p>Opt in to meet people who liked the same dogs, then visit them together at the shelter.</p>
       <button class="btn teal" data-pkoptin>Meet people too</button></div></div>`;
   },
   meSection() {
     const p = myProfile();
-    if (!p?.optIn) return `<div class="pk-me"><h3>Meet people too</h3><p>Opt in to meet people who liked the same dogs. First meetups happen at Muttville with the dogs.</p><button class="btn teal" data-pkoptin>Set up my people profile</button></div>`;
+    if (!p?.optIn) return `<div class="pk-me"><h3>Meet people too</h3><p>Opt in to meet people who liked the same dogs. First meetups happen at the dogs' shelter.</p><button class="btn teal" data-pkoptin>Set up my people profile</button></div>`;
     return `<div class="pk-me"><h3>Your people profile</h3><div class="pk-sum">${avatarHTML(p, 'thumb')}<div><b>${esc(p.name)}, ${esc(p.age)}</b><p>${esc(p.hood)} · ${esc(p.looking)}${p.paused ? ' · Paused' : ''}</p></div></div>
       <div class="cta"><button class="chip" data-pkedit>Edit</button><button class="chip" data-pkpause>${p.paused ? 'Resume' : 'Pause'}</button><button class="chip x" data-pkleave>Delete people profile</button></div></div>`;
   },

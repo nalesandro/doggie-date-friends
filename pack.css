@@ -124,3 +124,49 @@ h3 .pk-b.sample{font-size:11px;padding:1px 6px;vertical-align:middle}
 .pk-hero .pk-av.big{height:100%;width:100%;max-height:none}
 .pk-hero .pk-av.big svg{width:100%;height:100%}
 .pk-acts.sticky{position:sticky;bottom:0;background:var(--mist);padding:8px 0 4px;margin:0;z-index:2}
+.pk-sync{margin:6px 0 0;font-size:12px}
+.pk-sync.live::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:#2a9d5c;margin-right:6px}
+.pk-sync.readonly,.pk-sync.error,.pk-sync.slow,.pk-sync.full{color:#a0461a;font-weight:700}
+/* Staff view overlay */
+.stf{position:fixed;inset:0;z-index:50;background:var(--mist);overflow:auto;-webkit-overflow-scrolling:touch;font-size:15px}
+.stf .wrap{max-width:1000px;margin:0 auto;padding:calc(env(safe-area-inset-top) + 14px) 14px 60px}
+.stf header{display:flex;align-items:center;gap:12px;margin-bottom:8px}
+.stf header h1{font-size:26px;flex:1}
+.stf header small{display:block;font-size:13px;font-weight:600;color:var(--muted)}
+.stf .sync{margin:0 0 12px;font-size:13px;font-weight:700;color:var(--muted)}
+.stf .sync.live{color:#2a7a4c}.stf .sync.readonly,.stf .sync.error,.stf .sync.slow{color:#a0461a}
+.sbtn{border:0;border-radius:var(--rb);padding:9px 14px;font-weight:800;background:var(--orange);color:#fff;min-height:40px}
+.sbtn.ghost{background:#fff;color:var(--ink);box-shadow:inset 0 0 0 2px var(--line)}
+.sbtn.sm{padding:5px 10px;min-height:34px;font-size:13px}
+.sbtn.warn{background:#a0461a}
+.stf .tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin-bottom:14px}
+.stf .tile{background:#fff;border-radius:var(--r);padding:12px 14px}
+.stf .tile b{display:block;font-size:24px;font-weight:900}
+.stf .tile span{font-size:13px;color:var(--muted);font-weight:700}
+.stf .scard{background:#fff;border-radius:var(--r);padding:14px 16px;margin-bottom:14px}
+.stf .scard h2{font-size:19px;margin-bottom:8px}
+.stf .stabs{display:flex;gap:6px;margin-bottom:12px;flex-wrap:wrap}
+.stf .stabs button{border:0;border-radius:var(--rb);padding:8px 14px;font-weight:800;background:#fff;min-height:40px}
+.stf .stabs button[aria-selected=true],.stf .stabs button[aria-pressed=true]{background:var(--ink);color:#fff}
+.stf .day h3{font-size:16px;margin:0 0 6px;color:var(--muted)}
+.stf .mt{display:grid;grid-template-columns:120px 1fr auto;gap:12px;align-items:center;border-top:1px solid var(--mist);padding:10px 0}
+.stf .mt .t{font-weight:900}.stf .mt .t small{display:block;font-weight:700;color:var(--muted);font-size:12px}
+.stf .who{font-weight:800}
+.stf .meta{font-size:13px;color:var(--muted);margin:2px 0}
+.stf .dogs{display:flex;gap:6px;margin-top:4px;flex-wrap:wrap}
+.stf .dog{display:inline-flex;align-items:center;gap:6px;background:var(--mist);border-radius:999px;padding:2px 10px 2px 2px;font-size:13px;font-weight:700}
+.stf .dog img{width:26px;height:26px;border-radius:50%;object-fit:cover}
+.stf .st{display:inline-block;border-radius:var(--rb);padding:2px 8px;font-size:12px;font-weight:800;background:var(--mist)}
+.stf .st.booked{background:#dff3f8;color:var(--teal-d)}.stf .st.awaiting{background:#fff4d1}.stf .st.vetoed,.stf .st.cancelled,.stf .st.declined{background:#f6e2d9;color:#a0461a}
+.stf .veto{display:flex;gap:6px}
+.stf .veto input{flex:1;border:2px solid var(--line);border-radius:var(--rb);padding:6px 8px;min-width:0;font-size:16px}
+.stf .settings{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;align-items:end}
+.stf .settings span{display:block;font-weight:800;font-size:13px;margin-bottom:4px}
+.stf .settings input{width:100%;border:2px solid var(--line);border-radius:var(--rb);padding:8px 10px;font-size:16px}
+.stf .settings small{display:block;color:var(--muted);font-size:12px;margin-top:3px}
+.stf table{width:100%;border-collapse:collapse}
+.stf th,.stf td{text-align:left;padding:8px 6px;border-top:1px solid var(--mist);vertical-align:middle;font-size:14px}
+.stf th{font-size:12px;color:var(--muted);border-top:0}
+.stf td img{width:36px;height:36px;border-radius:8px;object-fit:cover;vertical-align:middle;margin-right:8px}
+.stf .sempty{color:var(--muted)}
+@media (max-width:640px){.stf .mt{grid-template-columns:1fr}}

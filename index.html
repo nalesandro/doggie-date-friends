@@ -1212,14 +1212,14 @@ function openMe() {
     ${CONFIG.auth === 'demo' ? `<div class="demo-tools"><h3>Demo tools</h3><div class="cta">
       <button class="chip" data-inbox>Open demo inbox</button>
       <button class="chip" id="expire">Expire my session</button>
-      <button class="chip" id="shelterDash">Muttville staff view</button></div>
+      <button class="chip" id="shelterDash">Shelter staff view</button></div>
       <p style="font-size:13px;color:var(--muted);margin:8px 0 0">"Expire my session" jumps 30 days ahead, so you can see the welcome-back email.</p></div>` : ''}
   </div>`;
   openSheet('#me');
   $('#signOut').addEventListener('click', () => { Track.log('logout'); Auth.signOut(); resetState(); go('/'); });
   if (CONFIG.auth === 'demo') {
     $('#expire').addEventListener('click', () => { DemoAuth.expireNow(); resetState(); go('/'); });
-    $('#shelterDash').addEventListener('click', () => { try { sessionStorage.setItem('ddf.shelter', '1'); } catch (e) {} location.href = 'staff.html'; });
+    $('#shelterDash').addEventListener('click', () => { closeSheets(); window.Staff?.open(); });
   }
 }
 function resetState() { window.Pack?.reset(); S = null; profile = null; sw = {liked: [], passed: [], skipped: [], hist: []}; firstLikeShown = false; closeSheets(); }
@@ -1326,6 +1326,7 @@ window.DD = {
   get S() { return S; }, get sw() { return sw; }, get pets() { return pets; }, get DATA() { return DATA; },
   byId, shelterOf, isHospice, facts, ageTxt, toast, openSheet, closeSheets, openDetail, showTab, renderList, Track,
   demoUsers: () => DemoAuth.users(),
+  personKey,
 };
 
 /* ---------------------------------------------------------------
@@ -1352,6 +1353,9 @@ Promise.all([getJSON('pets.json').catch(() => getJSON('data/pets.json')), authRe
 }
 </script>
 <link rel="stylesheet" href="pack.css">
+<script src="config.js"></script>
+<script src="store.js"></script>
 <script src="pack.js"></script>
+<script src="staff.js"></script>
 </body>
 </html>
